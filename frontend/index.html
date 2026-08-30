@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Skylark BI Agent</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #262b36; --text: #e7e9ee;
+    --muted: #8b93a5; --accent: #5b8cff; --user-bubble: #24304a; --bot-bubble: #1c2029;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column;
+  }
+  header {
+    padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex;
+    align-items: center; justify-content: space-between;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  #chat { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .row { display: flex; }
+  .row.user { justify-content: flex-end; }
+  .bubble {
+    max-width: 72%; padding: 10px 14px; border-radius: 14px; line-height: 1.5;
+    font-size: 14px; white-space: pre-wrap; word-wrap: break-word;
+  }
+  .row.user .bubble { background: var(--user-bubble); border-bottom-right-radius: 4px; }
+  .row.bot .bubble { background: var(--bot-bubble); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .row.bot .bubble.loading { color: var(--muted); }
+  #suggestions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 12px; }
+  .chip {
+    background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 7px 12px; border-radius: 999px; font-size: 12.5px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+  #inputbar { display: flex; gap: 10px; padding: 14px 20px 20px; border-top: 1px solid var(--border); }
+  #inputbar input {
+    flex: 1; background: var(--panel); border: 1px solid var(--border); color: var(--text);
+    padding: 12px 14px; border-radius: 10px; font-size: 14px; outline: none;
+  }
+  #inputbar input:focus { border-color: var(--accent); }
+  #inputbar button {
+    background: var(--accent); color: white; border: none; padding: 0 20px;
+    border-radius: 10px; font-size: 14px; cursor: pointer; font-weight: 600;
+  }
+  #inputbar button:disabled { opacity: 0.5; cursor: default; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Skylark Drones · BI Agent</h1>
+      <div class="sub">Live over the Deals &amp; Work Orders monday.com boards</div>
+    </div>
+    <div class="sub" id="status">checking connection…</div>
+  </header>
+
+  <div id="suggestions">
+    <div class="chip" data-q="How's our pipeline looking for the energy sector this quarter?">Pipeline · energy sector · this quarter</div>
+    <div class="chip" data-q="Give me a leadership update on overall business health.">Leadership update</div>
+    <div class="chip" data-q="Which sectors have the most receivables outstanding?">Receivables by sector</div>
+    <div class="chip" data-q="What data quality issues should I know about?">Data quality check</div>
+  </div>
+
+  <div id="chat"></div>
+
+  <div id="inputbar">
+    <input id="input" type="text" placeholder="Ask about pipeline, revenue, sectors, work orders…" />
+    <button id="send">Send</button>
+  </div>
+
+<script>
+  const chat = document.getElementById('chat');
+  const input = document.getElementById('input');
+  const sendBtn = document.getElementById('send');
+  const statusEl = document.getElementById('status');
+  let sessionId = null;
+
+  fetch('/api/health').then(r => r.json()).then(d => {
+    statusEl.textContent = d.ok ? 'connected' : 'setup incomplete: ' + d.missing_env_vars.join(', ');
+    statusEl.style.color = d.ok ? '#6fcf97' : '#e2a33d';
+  }).catch(() => { statusEl.textContent = 'backend unreachable'; });
+
+  function addBubble(role, text) {
+    const row = document.createElement('div');
+    row.className = 'row ' + role;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+    row.appendChild(bubble);
+    chat.appendChild(row);
+    chat.scrollTop = chat.scrollHeight;
+    return bubble;
+  }
+
+  async function send(text) {
+    if (!text.trim()) return;
+    addBubble('user', text);
+    input.value = '';
+    sendBtn.disabled = true;
+    const loading = addBubble('bot', 'thinking…');
+    loading.classList.add('loading');
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: sessionId, message: text }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        loading.textContent = 'Error: ' + (err.detail || res.statusText);
+        loading.classList.remove('loading');
+        return;
+      }
+      const data = await res.json();
+      sessionId = data.session_id;
+      loading.textContent = data.reply;
+      loading.classList.remove('loading');
+    } catch (e) {
+      loading.textContent = 'Network error: ' + e.message;
+      loading.classList.remove('loading');
+    } finally {
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  sendBtn.addEventListener('click', () => send(input.value));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(input.value); });
+  document.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => send(chip.dataset.q));
+  });
+</script>
+</body>
+</html>
