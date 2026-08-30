@@ -15,14 +15,13 @@ class Agent:
                 break
         
         response = self.client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.6-flash",
             contents=user_text or "Hello",
         )
         return response.text, history
 
 async def run_agent(user_query: str) -> str:
     response = await client.aio.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.6-flash",
         contents=user_query,
     )
-    return response.text
