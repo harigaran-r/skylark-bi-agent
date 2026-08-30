@@ -4,4 +4,4 @@ uvicorn
 python-dotenv
 requests
 pandas
-openpyxll
+openpyxl
