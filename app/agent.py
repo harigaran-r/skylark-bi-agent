@@ -13,7 +13,7 @@ class Agent:
             if msg.get("role") == "user":
                 user_text = msg.get("content", "")
                 break
-
+        
         response = self.client.models.generate_content(
             model="gemini-2.5-flash",
             contents=user_text or "Hello",
